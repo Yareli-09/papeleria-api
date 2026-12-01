@@ -122,7 +122,7 @@ dialog[open]{animation:pop .16s ease-out}
   <div class="tools" id="productTools">
     <div class="field grow"><label for="q">Buscar</label>
       <input class="line" id="q" type="search" placeholder="Nombre, código o marca" autocomplete="off"></div>
-    <div class="field"><label for="cat">Categoría</label>
+    <div class="field" id="catWrap"><label for="cat">Categoría</label>
       <select class="line" id="cat"><option value="">Todas</option></select></div>
     <button class="btn new" id="btnNew" type="button">Nuevo producto</button>
   </div>
@@ -143,7 +143,7 @@ dialog[open]{animation:pop .16s ease-out}
   <section id="panel-categorias" class="tab-panel" hidden>
     <div class="sec-head">
       <h2>Categorías</h2>
-      <button class="btn new" id="btnNewCat" type="button">Nueva categoría</button>
+      <p class="count" id="count-categorias" style="margin:0"></p>
     </div>
     <div id="list-categorias"></div>
   </section>
@@ -151,7 +151,7 @@ dialog[open]{animation:pop .16s ease-out}
   <section id="panel-proveedores" class="tab-panel" hidden>
     <div class="sec-head">
       <h2>Proveedores</h2>
-      <button class="btn new" id="btnNewProv" type="button">Nuevo proveedor</button>
+      <p class="count" id="count-proveedores" style="margin:0"></p>
     </div>
     <div id="list-proveedores"></div>
   </section>
@@ -159,7 +159,7 @@ dialog[open]{animation:pop .16s ease-out}
   <section id="panel-clientes" class="tab-panel" hidden>
     <div class="sec-head">
       <h2>Clientes</h2>
-      <button class="btn new" id="btnNewCli" type="button">Nuevo cliente</button>
+      <p class="count" id="count-clientes" style="margin:0"></p>
     </div>
     <div id="list-clientes"></div>
   </section>
@@ -167,7 +167,7 @@ dialog[open]{animation:pop .16s ease-out}
   <section id="panel-ventas" class="tab-panel" hidden>
     <div class="sec-head">
       <h2>Ventas</h2>
-      <button class="btn new" id="btnNewVenta" type="button">Nueva venta</button>
+      <p class="count" id="count-ventas" style="margin:0"></p>
     </div>
     <div id="list-ventas"></div>
   </section>
@@ -299,7 +299,45 @@ const csrf = () => document.querySelector('meta[name="csrf-token"]')?.content ||
 let productos = [], editId = null, delId = null, toastTimer;
 let categoriasData = [], proveedoresData = [], clientesData = [], ventasData = [];
 let editCatId = null, editProvId = null, editCliId = null, editVentaId = null;
-let pendingDelete = null;
+let pendingDelete = null, activeTab = 'productos';
+
+const TAB_CONFIG = {
+  productos: {
+    placeholder: 'Nombre, código o marca',
+    btnText: 'Nuevo producto',
+    showCat: true,
+    onNew: () => openProductModal(),
+    render: () => render()
+  },
+  categorias: {
+    placeholder: 'Nombre o descripción de categoría',
+    btnText: 'Nueva categoría',
+    showCat: false,
+    onNew: () => openCatModal(),
+    render: () => renderCategorias()
+  },
+  proveedores: {
+    placeholder: 'Nombre, contacto, teléfono o correo',
+    btnText: 'Nuevo proveedor',
+    showCat: false,
+    onNew: () => openProvModal(),
+    render: () => renderProveedores()
+  },
+  clientes: {
+    placeholder: 'Nombre, teléfono, correo o dirección',
+    btnText: 'Nuevo cliente',
+    showCat: false,
+    onNew: () => openCliModal(),
+    render: () => renderClientes()
+  },
+  ventas: {
+    placeholder: 'Folio, producto, cliente, estado o fecha',
+    btnText: 'Nueva venta',
+    showCat: false,
+    onNew: () => openVentaModal(),
+    render: () => renderVentas()
+  }
+};
 
 $('#host').textContent = API.replace(/^https?:\/\//, '').replace(/\/api\/v1$/, '');
 
@@ -348,6 +386,7 @@ async function webRequest(method, url, body){
 }
 
 const label = r => r.status + ' ' + (HTTP[r.status] || '');
+const query = () => $('#q').value.trim().toLowerCase();
 
 function showErrors(el, r){
   const errs = (r.data && r.data.errors) || {};
@@ -370,6 +409,15 @@ $('#confOk').onclick = async () => {
   if (fn) await fn();
 };
 
+function syncToolbar(){
+  const cfg = TAB_CONFIG[activeTab];
+  $('#productTools').hidden = false;
+  $('#q').placeholder = cfg.placeholder;
+  $('#catWrap').hidden = !cfg.showCat;
+  $('#btnNew').textContent = cfg.btnText;
+  $('#btnNew').onclick = cfg.onNew;
+}
+
 async function load(){
   $('#list').innerHTML = '<div class="msg"><p>Cargando productos…</p></div>';
   const r = await request('GET', '');
@@ -388,7 +436,7 @@ async function load(){
 }
 
 function fillCategories(){
-  const cats = [...new Set(productos.map(p => p.categoria))].sort();
+  const cats = [...new Set(productos.map(p => p.categoria).filter(Boolean))].sort();
   const sel = $('#cat'), cur = sel.value;
   sel.innerHTML = '<option value="">Todas</option>' + cats.map(c => '<option>' + esc(c) + '</option>').join('');
   sel.value = cats.includes(cur) ? cur : '';
@@ -399,9 +447,9 @@ const PAL = ['#FFB703','#FB6F92','#2EC4B6','#7B6CF6','#4CC9F0','#8AC926','#FF8E3
 const colorOf = s => { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return PAL[h % PAL.length]; };
 
 function render(){
-  const q = $('#q').value.trim().toLowerCase(), c = $('#cat').value;
+  const q = query(), c = $('#cat').value;
   const list = productos.filter(p => (!c || p.categoria === c) &&
-    (!q || [p.nombre, p.codigo, p.marca, p.descripcion].join(' ').toLowerCase().includes(q)));
+    (!q || [p.nombre, p.codigo, p.marca, p.categoria, p.descripcion].join(' ').toLowerCase().includes(q)));
   $('#count').textContent = list.length + ' de ' + productos.length + ' productos';
   if (!productos.length){
     $('#list').innerHTML = '<div class="msg"><p>Todavía no hay productos. Usa “Nuevo producto” para agregar el primero.</p></div>'; return;
@@ -437,11 +485,20 @@ function getVentaProductoTexto(v){
 }
 
 function renderCategorias(){
+  const q = query();
+  const list = categoriasData.filter(x =>
+    !q || [x.id, x.nombre, x.descripcion].join(' ').toLowerCase().includes(q)
+  );
+  $('#count-categorias').textContent = list.length + ' de ' + categoriasData.length + ' categorías';
   if (!categoriasData.length){
     $('#list-categorias').innerHTML = '<div class="msg"><p>No hay categorías registradas.</p></div>';
     return;
   }
-  $('#list-categorias').innerHTML = '<div class="grid">' + categoriasData.map(x => {
+  if (!list.length){
+    $('#list-categorias').innerHTML = '<div class="msg"><p>No hay categorías que coincidan con la búsqueda.</p></div>';
+    return;
+  }
+  $('#list-categorias').innerHTML = '<div class="grid">' + list.map(x => {
     const col = colorOf(x.nombre);
     return '<article class="card" style="--c:' + col + '">' +
       '<div class="tag"><span class="chip">Categoría</span><span class="code">#' + esc(x.id) + '</span></div>' +
@@ -456,11 +513,20 @@ function renderCategorias(){
 }
 
 function renderProveedores(){
+  const q = query();
+  const list = proveedoresData.filter(x =>
+    !q || [x.id, x.nombre, x.contacto, x.telefono, x.correo].join(' ').toLowerCase().includes(q)
+  );
+  $('#count-proveedores').textContent = list.length + ' de ' + proveedoresData.length + ' proveedores';
   if (!proveedoresData.length){
     $('#list-proveedores').innerHTML = '<div class="msg"><p>No hay proveedores registrados.</p></div>';
     return;
   }
-  $('#list-proveedores').innerHTML = '<div class="grid">' + proveedoresData.map(x => {
+  if (!list.length){
+    $('#list-proveedores').innerHTML = '<div class="msg"><p>No hay proveedores que coincidan con la búsqueda.</p></div>';
+    return;
+  }
+  $('#list-proveedores').innerHTML = '<div class="grid">' + list.map(x => {
     const col = colorOf(x.nombre);
     return '<article class="card" style="--c:' + col + '">' +
       '<div class="tag"><span class="chip">Proveedor</span><span class="code">' + esc(x.telefono || 'Sin tel.') + '</span></div>' +
@@ -475,11 +541,20 @@ function renderProveedores(){
 }
 
 function renderClientes(){
+  const q = query();
+  const list = clientesData.filter(x =>
+    !q || [x.id, x.nombre, x.telefono, x.correo, x.direccion].join(' ').toLowerCase().includes(q)
+  );
+  $('#count-clientes').textContent = list.length + ' de ' + clientesData.length + ' clientes';
   if (!clientesData.length){
     $('#list-clientes').innerHTML = '<div class="msg"><p>No hay clientes registrados.</p></div>';
     return;
   }
-  $('#list-clientes').innerHTML = '<div class="grid">' + clientesData.map(x => {
+  if (!list.length){
+    $('#list-clientes').innerHTML = '<div class="msg"><p>No hay clientes que coincidan con la búsqueda.</p></div>';
+    return;
+  }
+  $('#list-clientes').innerHTML = '<div class="grid">' + list.map(x => {
     const col = colorOf(x.nombre);
     return '<article class="card" style="--c:' + col + '">' +
       '<div class="tag"><span class="chip">Cliente</span><span class="code">' + esc(x.telefono || 'Sin tel.') + '</span></div>' +
@@ -494,11 +569,23 @@ function renderClientes(){
 }
 
 function renderVentas(){
+  const q = query();
+  const list = ventasData.filter(x => {
+    const prodTxt = getVentaProductoTexto(x);
+    const cliTxt = x.cliente?.nombre || 'Público general';
+    const fechaTxt = String(x.fecha || '').slice(0, 10);
+    return !q || [x.id, prodTxt, cliTxt, x.estado, fechaTxt, x.total].join(' ').toLowerCase().includes(q);
+  });
+  $('#count-ventas').textContent = list.length + ' de ' + ventasData.length + ' ventas';
   if (!ventasData.length){
     $('#list-ventas').innerHTML = '<div class="msg"><p>No hay ventas registradas.</p></div>';
     return;
   }
-  $('#list-ventas').innerHTML = '<div class="grid">' + ventasData.map(x => {
+  if (!list.length){
+    $('#list-ventas').innerHTML = '<div class="msg"><p>No hay ventas que coincidan con la búsqueda.</p></div>';
+    return;
+  }
+  $('#list-ventas').innerHTML = '<div class="grid">' + list.map(x => {
     const col = colorOf(x.estado || 'completada');
     const prodTxt = getVentaProductoTexto(x);
     return '<article class="card" style="--c:' + col + '">' +
@@ -547,6 +634,64 @@ async function loadVentas(){
   renderVentas();
 }
 
+function openProductModal(prod = null){
+  editId = prod ? prod.id : null;
+  $('#dlgTitle').textContent = prod ? 'Editar producto' : 'Nuevo producto';
+  $('#btnSave').textContent = prod ? 'Guardar cambios' : 'Guardar producto';
+  $('#errs').innerHTML = '';
+  $('#form').reset();
+  if (prod){
+    $('#f-nombre').value = prod.nombre || '';
+    $('#f-codigo').value = prod.codigo || '';
+    $('#f-categoria').value = prod.categoria || '';
+    $('#f-marca').value = prod.marca || '';
+    $('#f-precio').value = prod.precio ?? '';
+    $('#f-stock').value = prod.stock ?? '';
+    $('#f-descripcion').value = prod.descripcion || '';
+  }
+  $('#dlgForm').showModal();
+}
+
+function openCatModal(cat = null){
+  editCatId = cat ? cat.id : null;
+  $('#dlgCat h2').textContent = cat ? 'Editar categoría' : 'Nueva categoría';
+  $('#formCat').reset();
+  $('#errsCat').innerHTML = '';
+  if (cat){
+    $('#c-nombre').value = cat.nombre || '';
+    $('#c-descripcion').value = cat.descripcion || '';
+  }
+  $('#dlgCat').showModal();
+}
+
+function openProvModal(prov = null){
+  editProvId = prov ? prov.id : null;
+  $('#dlgProv h2').textContent = prov ? 'Editar proveedor' : 'Nuevo proveedor';
+  $('#formProv').reset();
+  $('#errsProv').innerHTML = '';
+  if (prov){
+    $('#pr-nombre').value = prov.nombre || '';
+    $('#pr-contacto').value = prov.contacto || '';
+    $('#pr-telefono').value = prov.telefono || '';
+    $('#pr-correo').value = prov.correo || '';
+  }
+  $('#dlgProv').showModal();
+}
+
+function openCliModal(cli = null){
+  editCliId = cli ? cli.id : null;
+  $('#dlgCli h2').textContent = cli ? 'Editar cliente' : 'Nuevo cliente';
+  $('#formCli').reset();
+  $('#errsCli').innerHTML = '';
+  if (cli){
+    $('#cl-nombre').value = cli.nombre || '';
+    $('#cl-telefono').value = cli.telefono || '';
+    $('#cl-correo').value = cli.correo || '';
+    $('#cl-direccion').value = cli.direccion || '';
+  }
+  $('#dlgCli').showModal();
+}
+
 async function openVentaModal(venta = null){
   editVentaId = venta ? venta.id : null;
   $('#dlgVenta h2').textContent = venta ? 'Editar venta #' + venta.id : 'Nueva venta';
@@ -573,24 +718,71 @@ async function openVentaModal(venta = null){
 
 document.querySelectorAll('[data-tab]').forEach(btn => {
   btn.addEventListener('click', () => {
-    const tab = btn.dataset.tab;
+    activeTab = btn.dataset.tab;
     document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('ghost', b !== btn));
-    $('#productTools').hidden = tab !== 'productos';
-    document.querySelectorAll('.tab-panel').forEach(p => p.hidden = p.id !== 'panel-' + tab);
-    if (tab === 'productos') load();
-    if (tab === 'categorias') loadCategorias();
-    if (tab === 'proveedores') loadProveedores();
-    if (tab === 'clientes') loadClientes();
-    if (tab === 'ventas') loadVentas();
+    document.querySelectorAll('.tab-panel').forEach(p => p.hidden = p.id !== 'panel-' + activeTab);
+    $('#q').value = '';
+    $('#cat').value = '';
+    syncToolbar();
+    if (activeTab === 'productos') load();
+    if (activeTab === 'categorias') loadCategorias();
+    if (activeTab === 'proveedores') loadProveedores();
+    if (activeTab === 'clientes') loadClientes();
+    if (activeTab === 'ventas') loadVentas();
   });
 });
 
-// Categorías
-$('#btnNewCat').onclick = () => {
-  editCatId = null;
-  $('#dlgCat h2').textContent = 'Nueva categoría';
-  $('#formCat').reset(); $('#errsCat').innerHTML = ''; $('#dlgCat').showModal();
+$('#q').addEventListener('input', () => TAB_CONFIG[activeTab].render());
+$('#cat').addEventListener('change', () => { if (activeTab === 'productos') render(); });
+
+// Productos
+$('#btnCancel').onclick = () => $('#dlgForm').close();
+$('#form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = e.target;
+  const payload = {
+    nombre: f.nombre.value.trim(),
+    codigo: f.codigo.value.trim(),
+    categoria: f.categoria.value.trim(),
+    marca: f.marca.value.trim() || null,
+    precio: Number(f.precio.value),
+    stock: Number(f.stock.value),
+    descripcion: f.descripcion.value.trim() || null
+  };
+  const r = editId ? await request('PUT', '/' + editId, payload) : await request('POST', '', payload);
+  if (r.network){ $('#errs').innerHTML = '<li>Sin conexión con la API.</li>'; return; }
+  if (!r.ok){ showErrors($('#errs'), r); return; }
+  $('#dlgForm').close();
+  toast(editId ? 'Producto actualizado' : 'Producto guardado');
+  load();
+});
+
+$('#list').addEventListener('click', e => {
+  const ed = e.target.closest('[data-edit]');
+  const dl = e.target.closest('[data-del]');
+  if (ed){
+    const item = productos.find(x => String(x.id) === ed.dataset.edit);
+    if (item) openProductModal(item);
+  }
+  if (dl){
+    const item = productos.find(x => String(x.id) === dl.dataset.del);
+    if (!item) return;
+    delId = item.id;
+    $('#delText').textContent = '¿Eliminar “' + item.nombre + '”? Esta acción no se puede deshacer.';
+    $('#dlgDel').showModal();
+  }
+});
+$('#delCancel').onclick = () => { delId = null; $('#dlgDel').close(); };
+$('#delOk').onclick = async () => {
+  if (!delId) return;
+  const r = await request('DELETE', '/' + delId);
+  delId = null;
+  $('#dlgDel').close();
+  if (r.ok){ toast('Producto eliminado'); load(); }
+  else toast('No se pudo eliminar el producto', true);
 };
+
+// Categorías
 $('#cancelCat').onclick = () => $('#dlgCat').close();
 $('#formCat').addEventListener('submit', async e => {
   e.preventDefault();
@@ -606,13 +798,7 @@ $('#list-categorias').addEventListener('click', e => {
   const dl = e.target.closest('[data-del-cat]');
   if (ed){
     const item = categoriasData.find(x => String(x.id) === ed.dataset.editCat);
-    if (!item) return;
-    editCatId = item.id;
-    $('#dlgCat h2').textContent = 'Editar categoría';
-    $('#c-nombre').value = item.nombre || '';
-    $('#c-descripcion').value = item.descripcion || '';
-    $('#errsCat').innerHTML = '';
-    $('#dlgCat').showModal();
+    if (item) openCatModal(item);
   }
   if (dl){
     const item = categoriasData.find(x => String(x.id) === dl.dataset.delCat);
@@ -626,11 +812,6 @@ $('#list-categorias').addEventListener('click', e => {
 });
 
 // Proveedores
-$('#btnNewProv').onclick = () => {
-  editProvId = null;
-  $('#dlgProv h2').textContent = 'Nuevo proveedor';
-  $('#formProv').reset(); $('#errsProv').innerHTML = ''; $('#dlgProv').showModal();
-};
 $('#cancelProv').onclick = () => $('#dlgProv').close();
 $('#formProv').addEventListener('submit', async e => {
   e.preventDefault();
@@ -651,15 +832,7 @@ $('#list-proveedores').addEventListener('click', e => {
   const dl = e.target.closest('[data-del-prov]');
   if (ed){
     const item = proveedoresData.find(x => String(x.id) === ed.dataset.editProv);
-    if (!item) return;
-    editProvId = item.id;
-    $('#dlgProv h2').textContent = 'Editar proveedor';
-    $('#pr-nombre').value = item.nombre || '';
-    $('#pr-contacto').value = item.contacto || '';
-    $('#pr-telefono').value = item.telefono || '';
-    $('#pr-correo').value = item.correo || '';
-    $('#errsProv').innerHTML = '';
-    $('#dlgProv').showModal();
+    if (item) openProvModal(item);
   }
   if (dl){
     const item = proveedoresData.find(x => String(x.id) === dl.dataset.delProv);
@@ -673,11 +846,6 @@ $('#list-proveedores').addEventListener('click', e => {
 });
 
 // Clientes
-$('#btnNewCli').onclick = () => {
-  editCliId = null;
-  $('#dlgCli h2').textContent = 'Nuevo cliente';
-  $('#formCli').reset(); $('#errsCli').innerHTML = ''; $('#dlgCli').showModal();
-};
 $('#cancelCli').onclick = () => $('#dlgCli').close();
 $('#formCli').addEventListener('submit', async e => {
   e.preventDefault();
@@ -698,15 +866,7 @@ $('#list-clientes').addEventListener('click', e => {
   const dl = e.target.closest('[data-del-cli]');
   if (ed){
     const item = clientesData.find(x => String(x.id) === ed.dataset.editCli);
-    if (!item) return;
-    editCliId = item.id;
-    $('#dlgCli h2').textContent = 'Editar cliente';
-    $('#cl-nombre').value = item.nombre || '';
-    $('#cl-telefono').value = item.telefono || '';
-    $('#cl-correo').value = item.correo || '';
-    $('#cl-direccion').value = item.direccion || '';
-    $('#errsCli').innerHTML = '';
-    $('#dlgCli').showModal();
+    if (item) openCliModal(item);
   }
   if (dl){
     const item = clientesData.find(x => String(x.id) === dl.dataset.delCli);
@@ -720,24 +880,20 @@ $('#list-clientes').addEventListener('click', e => {
 });
 
 // Ventas
-$('#btnNewVenta').onclick = () => openVentaModal(null);
 $('#cancelVenta').onclick = () => $('#dlgVenta').close();
 $('#formVenta').addEventListener('submit', async e => {
   e.preventDefault();
   const f = e.target;
   const payload = {
-    cliente_id: f.cliente_id.value ? Number(f.cliente_id.value) : null,
-    producto_id: f.producto_id.value ? Number(f.producto_id.value) : null,
-    cantidad: f.cantidad.value ? Number(f.cantidad.value) : null,
+    cliente_id: f.cliente_id.value || null,
+    producto_id: Number(f.producto_id.value),
+    cantidad: Number(f.cantidad.value),
     estado: f.estado.value.trim() || 'completada'
   };
   const r = editVentaId ? await webRequest('PUT', '/ventas/' + editVentaId, payload) : await webRequest('POST', '/ventas', payload);
   if (r.network){ $('#errsVenta').innerHTML = '<li>Sin conexión.</li>'; return; }
   if (!r.ok){ showErrors($('#errsVenta'), r); return; }
-  $('#dlgVenta').close();
-  toast(editVentaId ? 'Venta actualizada' : 'Venta registrada');
-  loadVentas();
-  load();
+  $('#dlgVenta').close(); toast(editVentaId ? 'Venta actualizada' : 'Venta registrada'); loadVentas();
 });
 $('#list-ventas').addEventListener('click', e => {
   const ed = e.target.closest('[data-edit-venta]');
@@ -749,78 +905,15 @@ $('#list-ventas').addEventListener('click', e => {
   if (dl){
     const item = ventasData.find(x => String(x.id) === dl.dataset.delVenta);
     if (!item) return;
-    askConfirm('Eliminar venta', '¿Eliminar la venta #' + item.id + '? Se restaurará el stock del producto.', async () => {
+    askConfirm('Eliminar venta', '¿Eliminar la venta #' + item.id + '?', async () => {
       const r = await webRequest('DELETE', '/ventas/' + item.id);
-      if (r.ok){ toast('Venta eliminada'); loadVentas(); load(); }
+      if (r.ok){ toast('Venta eliminada'); loadVentas(); }
       else toast('No se pudo eliminar la venta', true);
     });
   }
 });
 
-// Productos
-function openForm(p){
-  editId = p ? p.id : null;
-  $('#dlgTitle').textContent = p ? 'Editar producto' : 'Nuevo producto';
-  const f = $('#form');
-  ['nombre','codigo','categoria','marca','precio','stock','descripcion'].forEach(k => f[k].value = p && p[k] != null ? p[k] : '');
-  $('#errs').innerHTML = '';
-  $('#dlgForm').showModal(); f.nombre.focus();
-}
-
-$('#form').addEventListener('submit', async e => {
-  e.preventDefault();
-  const f = e.target;
-  const body = {
-    nombre: f.nombre.value.trim(), codigo: f.codigo.value.trim(), categoria: f.categoria.value.trim(),
-    marca: f.marca.value.trim(), descripcion: f.descripcion.value.trim(),
-    precio: f.precio.value === '' ? null : Number(f.precio.value),
-    stock: f.stock.value === '' ? null : Number(f.stock.value)
-  };
-  const btn = $('#btnSave'); btn.disabled = true;
-  const r = editId ? await request('PUT', '/' + editId, body) : await request('POST', '', body);
-  btn.disabled = false;
-  if (r.network){ $('#errs').innerHTML = '<li>No se pudo conectar con la API. Revisa tu conexión e intenta de nuevo.</li>'; return; }
-  if (r.status === 400 || r.status === 422){ showErrors($('#errs'), r); return; }
-  if (r.status === 404){ $('#dlgForm').close(); toast('Ese producto ya no existe (' + label(r) + ')', true); load(); return; }
-  if (!r.ok){ $('#errs').innerHTML = '<li>El servidor respondió con error ' + esc(label(r)) + '. Intenta de nuevo.</li>'; return; }
-  $('#dlgForm').close();
-  toast((editId ? 'Producto actualizado' : 'Producto creado') + ' (' + label(r) + ')');
-  load();
-});
-
-function askDelete(p){
-  delId = p.id;
-  $('#delText').textContent = '¿Eliminar “' + p.nombre + '” del catálogo? Esta acción no se puede deshacer.';
-  $('#dlgDel').showModal();
-}
-$('#delOk').onclick = async () => {
-  const r = await request('DELETE', '/' + delId);
-  $('#dlgDel').close();
-  if (r.network){ toast('No se pudo conectar con la API', true); return; }
-  if (r.ok) toast('Producto eliminado (' + label(r) + ')');
-  else toast('No se pudo eliminar (' + label(r) + ')', true);
-  load();
-};
-
-$('#btnNew').onclick = () => openForm(null);
-$('#btnCancel').onclick = () => $('#dlgForm').close();
-$('#delCancel').onclick = () => $('#dlgDel').close();
-$('#q').addEventListener('input', render);
-$('#cat').addEventListener('change', render);
-$('#list').addEventListener('click', e => {
-  const ed = e.target.closest('[data-edit]'), dl = e.target.closest('[data-del]');
-  if (ed){
-    request('GET', '/' + ed.dataset.edit).then(r => {
-      if (r.ok && r.data && r.data.data) openForm(r.data.data);
-      else toast('No se pudo cargar el producto (' + label(r) + ')', true);
-    });
-  }
-  if (dl){
-    const p = productos.find(x => String(x.id) === dl.dataset.del);
-    if (p) askDelete(p);
-  }
-});
-
+syncToolbar();
 load();
 </script>
 </body>
