@@ -2,19 +2,23 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
+use App\Models\Producto;
 use Illuminate\Database\Seeder;
 
-class DatabaseSeeder extends Seeder
+class ProductoSeeder extends Seeder
 {
-    use WithoutModelEvents;
-
-    /**
-     * Seed the application's database.
-     */
-   public function run(): void
-{
-    $this->call(ProductoSeeder::class);
-}
+    public function run(): void
+    {
+        Producto::updateOrCreate(
+            ['codigo' => 'CUA-001'],
+            [
+                'nombre' => 'Cuaderno profesional 100 hojas',
+                'categoria' => 'Cuadernos',
+                'marca' => 'Scribe',
+                'descripcion' => 'Raya, pasta dura',
+                'precio' => 45,
+                'stock' => 60,
+            ]
+        );
+    }
 }
