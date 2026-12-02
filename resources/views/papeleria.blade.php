@@ -184,8 +184,7 @@ dialog[open]{animation:pop .16s ease-out}
     <div class="grid2">
       <div class="field full"><label for="f-nombre">Nombre</label><input class="line box" id="f-nombre" name="nombre" maxlength="120"></div>
       <div class="field"><label for="f-codigo">Código</label><input class="line box" id="f-codigo" name="codigo" maxlength="30"></div>
-      <div class="field"><label for="f-categoria">Categoría</label><input class="line box" id="f-categoria" name="categoria" list="cats" maxlength="60"><datalist id="cats"></datalist></div>
-      <div class="field"><label for="f-marca">Marca</label><input class="line box" id="f-marca" name="marca" maxlength="60"></div>
+      <div class="field"><label for="f-categoria">Categoría</label><select class="line box" id="f-categoria" name="categoria"></select></div>      <div class="field"><label for="f-marca">Marca</label><input class="line box" id="f-marca" name="marca" maxlength="60"></div>
       <div class="field"><label for="f-precio">Precio (MXN)</label><input class="line box" id="f-precio" name="precio" type="number" step="0.01" min="0" inputmode="decimal"></div>
       <div class="field"><label for="f-stock">Existencias</label><input class="line box" id="f-stock" name="stock" type="number" step="1" min="0" inputmode="numeric"></div>
       <div class="field full"><label for="f-descripcion">Descripción</label><textarea class="line box" id="f-descripcion" name="descripcion" rows="2"></textarea></div>
@@ -289,8 +288,7 @@ dialog[open]{animation:pop .16s ease-out}
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script>
-const API = (new URLSearchParams(location.search).get('api') || 'http://139.177.100.205/api/v1').replace(/\/$/, '');
-const HTTP = {200:'OK',201:'Created',400:'Bad Request',404:'Not Found',422:'Unprocessable Content',500:'Internal Server Error'};
+const API = (new URLSearchParams(location.search).get('api') || location.origin + '/api/v1').replace(/\/$/, '');const HTTP = {200:'OK',201:'Created',400:'Bad Request',404:'Not Found',422:'Unprocessable Content',500:'Internal Server Error'};
 const mxn = new Intl.NumberFormat('es-MX', {style:'currency', currency:'MXN'});
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -440,7 +438,6 @@ function fillCategories(){
   const sel = $('#cat'), cur = sel.value;
   sel.innerHTML = '<option value="">Todas</option>' + cats.map(c => '<option>' + esc(c) + '</option>').join('');
   sel.value = cats.includes(cur) ? cur : '';
-  $('#cats').innerHTML = cats.map(c => '<option value="' + esc(c) + '">').join('');
 }
 
 const PAL = ['#FFB703','#FB6F92','#2EC4B6','#7B6CF6','#4CC9F0','#8AC926','#FF8E3C'];
@@ -633,8 +630,19 @@ async function loadVentas(){
   ventasData = r.data?.data || [];
   renderVentas();
 }
+async function cargarCategoriasEnFormulario(valorActual){
+  const sel = $('#f-categoria');
+  const r = await webRequest('GET', '/categorias');
+  const lista = r.ok ? (r.data?.data || []) : [];
+  const nombres = lista.map(c => c.nombre);
+  // Si el producto tiene una categoría que ya no está registrada, se conserva para no perderla al editar
+  if (valorActual && !nombres.includes(valorActual)) nombres.unshift(valorActual);
+  sel.innerHTML = '<option value="">Selecciona una categoría</option>' +
+    nombres.map(n => '<option>' + esc(n) + '</option>').join('');
+  sel.value = valorActual || '';
+}
 
-function openProductModal(prod = null){
+async function openProductModal(prod = null){
   editId = prod ? prod.id : null;
   $('#dlgTitle').textContent = prod ? 'Editar producto' : 'Nuevo producto';
   $('#btnSave').textContent = prod ? 'Guardar cambios' : 'Guardar producto';
@@ -643,13 +651,13 @@ function openProductModal(prod = null){
   if (prod){
     $('#f-nombre').value = prod.nombre || '';
     $('#f-codigo').value = prod.codigo || '';
-    $('#f-categoria').value = prod.categoria || '';
     $('#f-marca').value = prod.marca || '';
     $('#f-precio').value = prod.precio ?? '';
     $('#f-stock').value = prod.stock ?? '';
     $('#f-descripcion').value = prod.descripcion || '';
   }
   $('#dlgForm').showModal();
+  await cargarCategoriasEnFormulario(prod ? prod.categoria : '');
 }
 
 function openCatModal(cat = null){
